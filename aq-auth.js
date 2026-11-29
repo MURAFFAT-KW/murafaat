@@ -338,10 +338,23 @@
     };
   }
 
+  /* حارس: لو الدخول علّق (نت بطيء أو ملفات Google تأخرت) ما نخلي المستخدم يطالع الشعار للأبد */
+  var settled = false;
+  setTimeout(function () {
+    if (settled || !ov.parentNode) return;
+    if (auth && auth.currentUser) { settled = true; var cu = auth.currentUser; if (needsVerify(cu)) showVerify(cu); else done(cu); return; }
+    if (auth) { settled = true; showLogin(T('الاتصال بطيء شوي — سجّل دخولك أو أعد المحاولة.', 'Slow connection — sign in or try again.')); return; }
+    var bx = ov.querySelector('.box'); if (!bx || bx.querySelector('.aqretry')) return;
+    var w = document.createElement('div'); w.className = 'aqretry'; w.style.cssText = 'margin-top:8px;font-size:15px;opacity:.85';
+    w.innerHTML = T('الاتصال بطيء…', 'Slow connection…') + '<br><button type="button" style="margin-top:12px;height:46px;padding:0 22px;border-radius:14px;border:0;background:#0554A4;color:#fff;font:inherit;font-weight:700">' + T('أعد المحاولة', 'Try again') + '</button>';
+    w.querySelector('button').onclick = function () { location.reload(); };
+    bx.appendChild(w);
+  }, 9000);
   ready().then(function () {
-    auth.getRedirectResult().catch(function (e) { showLogin(errText(e)); });
-    auth.onAuthStateChanged(function (u) { if (!u) showLogin(); else if (needsVerify(u)) showVerify(u); else done(u); });
+    auth.onAuthStateChanged(function (u) { settled = true; if (!u) showLogin(); else if (needsVerify(u)) showVerify(u); else done(u); });
+    auth.getRedirectResult().catch(function (e) { settled = true; showLogin(errText(e)); });
   }).catch(function () {
+    settled = true;
     showLogin(T('تعذّر تحميل صفحة الدخول. تحقق من الاتصال وأعد تحميل الصفحة.', 'Could not load sign-in. Check your connection and refresh.'));
   });
 })();
