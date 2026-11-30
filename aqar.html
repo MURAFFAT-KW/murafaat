@@ -401,8 +401,8 @@ function lsGet() { try { return JSON.parse(localStorage.getItem(LSK_()) || '{}')
 function lsSet(o) { try { localStorage.setItem(LSK_(), JSON.stringify(Object.assign(lsGet(), o))); } catch (e) { } }
 
 /* ---------- قفل فترة التجربة ---------- */
-const isGuest = () => { try { return localStorage.getItem('aqnieni.guest') === '1'; } catch (e) { return false; } };
-const markGuest = () => { try { localStorage.setItem('aqnieni.guest', '1'); } catch (e) { } document.documentElement.classList.add('aqguest'); };
+const isGuest = () => false; /* قفل رابط الدعوة انلغى */
+const markGuest = () => { try { localStorage.removeItem('aqnieni.guest'); } catch (e) { } };
 if (isGuest()) document.documentElement.classList.add('aqguest');
 const lockCard = () => `<section class="card" style="text-align:center"><h3>${L('فترة تجريبية', 'Trial period')}</h3><p class="sub">${L('ادخل عن طريق رابط الدعوة من المضيف.', 'Join using the host’s invite link.')}</p></section>`;
 
