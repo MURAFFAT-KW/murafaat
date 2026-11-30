@@ -758,8 +758,8 @@ if (typeof module !== 'undefined') module.exports = MZ;
   const inp = id => (id === ME_ID ? ME : INP[id]) || {};
   const ansOf = (qid, pid) => String(((ANS[qid] || {})[pid]) || '').trim();
   /* trial lock: a phone that opened an invite link only plays through invite links */
-  const isGuest = () => { try { return localStorage.getItem('aqnieni.guest') === '1'; } catch (e) { return false; } };
-  const markGuest = () => { try { localStorage.setItem('aqnieni.guest', '1'); } catch (e) { } document.documentElement.classList.add('aqguest'); };
+  const isGuest = () => false; /* قفل رابط الدعوة انلغى */
+  const markGuest = () => { try { localStorage.removeItem('aqnieni.guest'); } catch (e) { } };
   if (isGuest()) document.documentElement.classList.add('aqguest');
   const lockCard = () => '<section class="card" style="display:grid;gap:10px;text-align:center"><h2 style="margin:0">Trial period</h2><p class="muted" style="margin:0">Join using the invite link from the host.</p></section>';
   function podiumCard(list) {
