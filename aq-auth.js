@@ -24,7 +24,7 @@
   try {
     if (/^#room-[A-Za-z0-9]{4,6}$/.test(location.hash || '')) skip = true;
     if (/[?&]dev=1(&|$)/.test(location.search) || /^(dev|inspect)\.html$/.test(path)) skip = true;
-    if (localStorage.getItem('aqnieni.guest') === '1' && !/[?&]unlock=/.test(location.search)) skip = true;
+    localStorage.removeItem('aqnieni.guest'); /* قفل رابط الدعوة انلغى */
     if (window.AQ_NO_AUTH) skip = true;
   } catch (e) { }
   if (skip) return;
@@ -55,6 +55,8 @@
     '#aqAuth input.nm{direction:' + (EN ? 'ltr' : 'rtl') + '}#aqAuth input:focus{outline:none;border-color:#0554A4}' +
     '#aqAuth .lnk{display:block;width:100%;margin:12px 0 0;padding:6px;border:0;background:none;color:#0554A4;font:500 14px "Readex Pro",system-ui,sans-serif;cursor:pointer}' +
     '#aqAuth .ok{color:#1E8E3E}' +
+    '#aqAuth .cdl{display:block;margin:16px 0 0;text-align:start;font:600 13.5px "Readex Pro",system-ui,sans-serif}#aqAuth .cdl span{display:block;margin:0 4px 6px;opacity:.8}' +
+    '#aqAuth .cd{letter-spacing:3px;text-align:center;font-weight:700;text-transform:uppercase}' +
     '#aqAuth .rem{display:flex;align-items:center;gap:9px;margin:2px 2px 12px;font:600 14px "Readex Pro",system-ui,sans-serif;cursor:pointer;user-select:none;position:relative;text-align:start}' +
     '#aqAuth .rem input{position:absolute;opacity:0;width:1px;height:1px;margin:0;padding:0}' +
     '#aqAuth .rem .bx{width:22px;height:22px;border-radius:7px;border:2px solid #0554A4;display:grid;place-items:center;color:transparent;transition:.15s;flex:none}' +
@@ -112,8 +114,11 @@
       '<button class="g" type="button">' + G_ICON + '<span>' + T('الدخول بحساب Google', 'Continue with Google') + '</span></button>' +
       '<div class="or">' + T('أو', 'or') + '</div>' +
       '<button class="e" type="button">✉️ ' + T('الدخول بالبريد الإلكتروني', 'Continue with email') + '</button>' +
+      '<label class="cdl"><span>' + T('كود الدخول الأسبوعي', 'Weekly access code') + '</span><input class="cd" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" dir="ltr" maxlength="12" placeholder="' + T('اكتب الكود هنا', 'Enter the code') + '"></label>' +
       '<p class="err">' + (msg || '') + '</p>' + NOTE();
     setLogo();
+    var cdi = box.querySelector('.cd'); try { cdi.value = sessionStorage.getItem('aq.code') || ''; } catch (x) { }
+    cdi.oninput = function () { cdi.value = cleanCode(cdi.value); try { sessionStorage.setItem('aq.code', cdi.value); } catch (x) { } };
     box.querySelector('.g').onclick = signIn;
     box.querySelector('.e').onclick = function () { showEmail('in'); };
   }
@@ -200,7 +205,7 @@
   function ready() {
     return domReady().then(function () {
       return window.firebase && firebase.app ? null : load(SDK + 'firebase-app-compat.js');
-    }).then(function () { return firebase.auth ? null : load(SDK + 'firebase-auth-compat.js'); }).then(function () {
+    }).then(function () { return firebase.auth ? null : load(SDK + 'firebase-auth-compat.js'); }).then(function () { return firebase.database ? null : load(SDK + 'firebase-database-compat.js'); }).then(function () {
       var app = firebase.apps.length ? firebase.app() : firebase.initializeApp(CFG);
       auth = app.auth(); auth.languageCode = EN ? 'en' : 'ar'; return auth;
     });
@@ -229,7 +234,64 @@
     });
   }
 
-  function done(u) {
+
+  /* ===== كود الدخول: أسبوعي (للكل) أو لمرة وحدة (يومين: يوم الإدخال + اليوم اللي بعده) ===== */
+  var ADMINS = ['dentistalfahad@gmail.com'];
+  function isAdmin(u) { return !!u && !!u.email && ADMINS.indexOf(String(u.email).toLowerCase()) >= 0; }
+  function cleanCode(v) { return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); }
+  function endOfTomorrowKW(t) { var K = 3 * 3600000, D = 86400000; return Math.floor((t + K) / D) * D + 2 * D - K - 1000; }
+  function adb() { return firebase.database(); }
+  function gateAccess(u) {
+    if (isAdmin(u)) { finish(u); return; }
+    var box = ov.querySelector('.box'); if (box) box.innerHTML = '<img class="logo" alt="" style="width:46%;min-height:0"><p class="sub">' + T('لحظة…', 'One moment…') + '</p>'; setLogo();
+    adb().ref('access/' + u.uid).once('value').then(function (s) {
+      var a = s.val();
+      if (a && a.until > Date.now()) { finish(u); return; }
+      var pend = ''; try { pend = sessionStorage.getItem('aq.code') || ''; } catch (x) { }
+      if (pend) redeem(u, pend).then(function () { finish(u); }, function (e) { showCode(u, e.message); });
+      else showCode(u, a ? T('انتهت صلاحية الكود، أدخل الكود الجديد.', 'Your code has expired. Enter the new code.') : '');
+    }, function () { showCode(u, T('تعذّر التحقق، حاول مرة أخرى.', 'Could not check, try again.')); });
+  }
+  function redeem(u, raw) {
+    var C = cleanCode(raw), now = Date.now();
+    var bad = function () { throw new Error(T('الكود غير صحيح أو منتهي.', 'The code is wrong or expired.')); };
+    if (C.length < 4) return Promise.reject(new Error(T('أدخل كود الدخول.', 'Enter the access code.')));
+    var done2 = function () { try { sessionStorage.removeItem('aq.code'); } catch (x) { } };
+    return adb().ref('wcode/' + C).once('value').then(function (s) {
+      var w = s.val();
+      if (w && w.until > now) return adb().ref('access/' + u.uid).set({ code: C, kind: 'w', until: w.until, at: firebase.database.ServerValue.TIMESTAMP }).then(done2);
+      return adb().ref('otc/' + C).once('value').then(function (o) {
+        var v = o.val(); if (!v || !v.created) bad();
+        if (v.usedBy && v.usedBy !== u.uid) throw new Error(T('هذا الكود مستخدم من قبل.', 'This code has already been used.'));
+        var until = endOfTomorrowKW(v.usedAt || now);
+        if (until <= now) bad();
+        var up = v.usedBy ? Promise.resolve() : (function () { var m = {}; m['otc/' + C + '/usedBy'] = u.uid; m['otc/' + C + '/usedAt'] = now; m['otc/' + C + '/usedEmail'] = u.email || ''; return adb().ref().update(m); })();
+        return up.then(function () { return adb().ref('access/' + u.uid).set({ code: C, kind: 'o', until: until, at: firebase.database.ServerValue.TIMESTAMP }); }).then(done2);
+      });
+    }).catch(function (e) { if (e && /permission/i.test(String(e.code || e.message))) throw new Error(T('الكود غير صحيح أو منتهي.', 'The code is wrong or expired.')); throw e; });
+  }
+  function showCode(u, msg) {
+    var box = ov.querySelector('.box');
+    box.innerHTML = '<img class="logo" alt="" style="width:46%;min-height:0">' +
+      '<p class="sub" style="margin:0 0 6px;opacity:1;font-weight:600">' + T('كود الدخول الأسبوعي', 'Weekly access code') + '</p>' +
+      '<p class="sub" style="margin:0 0 16px">' + T('أدخل الكود عشان تقدر تنشئ غرفة وتستضيف.', 'Enter the code to create rooms and host.') + '</p>' +
+      '<form novalidate><input class="cd" name="c" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" dir="ltr" maxlength="12" placeholder="' + T('الكود', 'Code') + '">' +
+      '<button class="e" type="submit">' + T('دخول', 'Enter') + '</button></form>' +
+      '<p class="err">' + (msg || '') + '</p>' +
+      '<p class="sub" style="font-size:13px;margin:6px 0 0">' + T('مسجّل الدخول بـ', 'Signed in as') + ' <b dir="ltr"></b></p>' +
+      '<button class="lnk" data-a="out" type="button">' + T('تسجيل الخروج', 'Sign out') + '</button>' + NOTE();
+    setLogo();
+    box.querySelector('b[dir]').textContent = u.email || '';
+    var f = box.querySelector('form'), er = box.querySelector('.err'), b = f.querySelector('.e'), inp = f.c;
+    inp.oninput = function () { inp.value = cleanCode(inp.value); };
+    box.querySelector('[data-a=out]').onclick = function () { try { sessionStorage.removeItem('aq.code'); } catch (x) { } auth.signOut(); };
+    f.onsubmit = function (ev) {
+      ev.preventDefault(); er.className = 'err'; er.textContent = ''; b.disabled = true;
+      redeem(u, inp.value).then(function () { finish(u); }, function (e) { b.disabled = false; er.textContent = e.message; });
+    };
+  }
+  function done(u) { gateAccess(u); }
+  function finish(u) {
     window.AQ_USER = { uid: u.uid, name: u.displayName || '', email: u.email || '', photo: u.photoURL || '' };
     try { window.dispatchEvent(new CustomEvent('aq:user', { detail: window.AQ_USER })); } catch (e) { }
     ov.classList.add('hide'); setTimeout(function () { if (ov.parentNode) ov.parentNode.removeChild(ov); }, 400);

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>أقنعني — لوحة الأكواد</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{--bg:#F4F6FA;--card:#fff;--ink:#16213A;--mut:#6B7690;--line:#E1E6EF;--blue:#0554A4;--red:#DE0921;--green:#1E8E3E}
+@media (prefers-color-scheme:dark){:root{--bg:#0E1424;--card:#172038;--ink:#EEF2FA;--mut:#A3AEC6;--line:#28324D}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Readex Pro",system-ui,-apple-system,sans-serif;padding:calc(12px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom))}
+h1{font-size:20px;margin:4px 0 12px;display:flex;align-items:center;gap:8px}
+h1 a{margin-inline-start:auto;font-size:13px;color:var(--blue);text-decoration:none;font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:12px}
+.card h2{font-size:16px;margin:0 0 8px}
+.mut{color:var(--mut);font-size:13px}
+.big{font:800 26px/1.2 ui-monospace,Menlo,monospace;letter-spacing:3px;direction:ltr;text-align:center;padding:8px 0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+input,select{font:inherit;border:1.5px solid var(--line);background:transparent;color:inherit;border-radius:12px;padding:10px 12px;min-width:0}
+input.code{flex:1;letter-spacing:3px;text-transform:uppercase;text-align:center;font-weight:700;direction:ltr}
+button{font:600 15px "Readex Pro",system-ui,sans-serif;border:0;border-radius:12px;padding:10px 14px;background:var(--blue);color:#fff;cursor:pointer}
+button.g{background:transparent;color:var(--blue);border:1.5px solid var(--line)}
+button.s{padding:6px 10px;font-size:13px}
+button.r{background:transparent;color:var(--red);border:1.5px solid var(--line)}
+button:disabled{opacity:.5}
+.step{display:flex;align-items:center;gap:6px}.step b{min-width:28px;text-align:center}
+.list{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.it{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.it .c{font:700 16px ui-monospace,Menlo,monospace;letter-spacing:2px;direction:ltr}
+.it .st{flex:1;font-size:12.5px;color:var(--mut);line-height:1.4}
+.ok{color:var(--green)}.used{color:var(--mut)}
+.tabs{display:flex;gap:6px;margin-top:8px}.tabs button{flex:1}
+.msg{min-height:20px;font-size:13px;margin-top:6px}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#16213A;color:#fff;padding:8px 14px;border-radius:12px;font-size:14px;opacity:0;transition:.2s;pointer-events:none}.toast.on{opacity:1}
+</style>
+<script src="aq-theme.js"></script><script src="aq-auth.js"></script>
+</head>
+<body>
+<h1>🔑 لوحة الأكواد <a href="index.html">الرئيسية</a></h1>
+<div id="app"><div class="card mut">جاري التحميل…</div></div>
+<div class="toast" id="toast"></div>
+<script>
+(function () {
+  var ADMINS = ['dentistalfahad@gmail.com'];
+  var D = 86400000, K = 3 * 3600000;
+  var AB = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  var app = document.getElementById('app'), days = 7, tab = 'free', OTC = {}, WCUR = null;
+  function rnd(n) { var s = '', a = new Uint32Array(n); crypto.getRandomValues(a); for (var i = 0; i < n; i++) s += AB[a[i] % AB.length]; return s; }
+  function clean(v) { return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); }
+  function endOfDayKW(t) { return Math.floor((t + K) / D) * D + D - K - 1000; }
+  function fmt(t) { try { return new Date(t).toLocaleString('ar-KW', { timeZone: 'Asia/Kuwait', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); } catch (e) { return new Date(t).toLocaleString(); } }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function toast(m) { var t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(function () { t.classList.remove('on'); }, 1600); }
+  function copy(s) { (navigator.clipboard ? navigator.clipboard.writeText(s) : Promise.reject()).then(function () { toast('تم النسخ ✓'); }, function () { prompt('انسخ الكود:', s); }); }
+  function db() { return firebase.database(); }
+
+  function start(u) {
+    if (!u || ADMINS.indexOf(String(u.email || '').toLowerCase()) < 0) { app.innerHTML = '<div class="card">هذي الصفحة خاصة بإدارة أقنعني.</div>'; return; }
+    db().ref('wcur').on('value', function (s) { WCUR = s.val(); render(); }, function (e) { app.innerHTML = '<div class="card">ما قدرت أقرأ الأكواد. تأكد إن قواعد Firebase الجديدة منشورة.<br><span class="mut">' + esc(e && e.message) + '</span></div>'; });
+    db().ref('otc').on('value', function (s) { OTC = s.val() || {}; render(); });
+  }
+
+  function render() {
+    var now = Date.now(), wOk = WCUR && WCUR.until > now;
+    var keys = Object.keys(OTC).sort(function (a, b) { return (OTC[b].created || 0) - (OTC[a].created || 0); });
+    var free = keys.filter(function (k) { return !OTC[k].usedBy; }), used = keys.filter(function (k) { return OTC[k].usedBy; });
+    var show = tab === 'free' ? free : used;
+    var keep = (document.getElementById('nw') || {}).value;
+    app.innerHTML =
+      '<div class="card"><h2>📅 الكود الأسبوعي</h2>' +
+      (WCUR ? '<div class="big">' + esc(WCUR.code) + '</div><div class="mut" style="text-align:center">' + (wOk ? 'شغّال لين ' + esc(fmt(WCUR.until)) : '<span style="color:var(--red)">منتهي (' + esc(fmt(WCUR.until)) + ')</span>') + '</div>' +
+        '<div class="row" style="justify-content:center;margin-top:8px"><button class="g s" data-a="cpw">نسخ الكود</button></div>' : '<div class="mut">ما فيه كود أسبوعي للحين.</div>') +
+      '<div style="border-top:1px solid var(--line);margin:12px 0 10px"></div>' +
+      '<div class="mut" style="margin-bottom:6px">كود جديد (يلغي القديم على طول)</div>' +
+      '<div class="row"><input class="code" id="nw" maxlength="12" value="' + esc(keep || rnd(6)) + '"><button class="g s" data-a="rnd">🎲</button></div>' +
+      '<div class="row" style="margin-top:8px;justify-content:space-between"><span>مدته</span><span class="step"><button class="g s" data-a="dm">−</button><b>' + days + '</b><button class="g s" data-a="dp">+</button> يوم</span></div>' +
+      '<div class="mut" style="margin-top:4px">يشتغل لين ' + esc(fmt(endOfDayKW(now + (days - 1) * D))) + '</div>' +
+      '<button style="width:100%;margin-top:10px" data-a="savew">حفظ الكود الأسبوعي</button><div class="msg" id="wm"></div></div>' +
+
+      '<div class="card"><h2>🎟️ أكواد لمرة وحدة</h2><div class="mut">كل كود لشخص واحد: يستضيف يوم ما يدخل الكود واليوم اللي بعده، وبعدها ينحرق.</div>' +
+      '<div class="row" style="margin-top:10px"><select id="n"><option>1</option><option selected>5</option><option>10</option><option>20</option></select><button style="flex:1" data-a="gen">إنشاء أكواد</button></div>' +
+      '<div class="tabs"><button class="' + (tab === 'free' ? '' : 'g') + ' s" data-a="tfree">متاحة (' + free.length + ')</button><button class="' + (tab === 'used' ? '' : 'g') + ' s" data-a="tused">مستخدمة (' + used.length + ')</button></div>' +
+      (tab === 'free' && free.length ? '<button class="g s" style="width:100%;margin-top:8px" data-a="cpall">نسخ كل الأكواد المتاحة</button>' : '') +
+      '<div class="list">' + (show.length ? show.map(function (k) {
+        var v = OTC[k];
+        return '<div class="it"><span class="c">' + esc(k) + '</span><span class="st">' + (v.usedBy ? 'استخدمه <span dir="ltr">' + esc(v.usedEmail || '—') + '</span><br>' + esc(fmt(v.usedAt)) : '<span class="ok">متاح</span>') + '</span>' +
+          (v.usedBy ? '' : '<button class="g s" data-a="cp" data-k="' + k + '">نسخ</button><button class="r s" data-a="del" data-k="' + k + '">حذف</button>') + '</div>';
+      }).join('') : '<div class="mut" style="text-align:center;padding:8px">' + (tab === 'free' ? 'ما فيه أكواد متاحة' : 'ما انستخدم أي كود للحين') + '</div>') + '</div></div>';
+  }
+
+  app.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-a]'); if (!b) return; var a = b.dataset.a, now = Date.now();
+    if (a === 'rnd') { document.getElementById('nw').value = rnd(6); }
+    else if (a === 'dm') { days = Math.max(1, days - 1); render(); }
+    else if (a === 'dp') { days = Math.min(31, days + 1); render(); }
+    else if (a === 'tfree' || a === 'tused') { tab = a === 'tfree' ? 'free' : 'used'; render(); }
+    else if (a === 'cpw') copy(WCUR.code);
+    else if (a === 'cp') copy(b.dataset.k);
+    else if (a === 'cpall') copy(Object.keys(OTC).filter(function (k) { return !OTC[k].usedBy; }).join('\n'));
+    else if (a === 'savew') {
+      var c = clean(document.getElementById('nw').value), m = document.getElementById('wm');
+      if (c.length < 4) { m.textContent = 'الكود لازم ٤ حروف/أرقام على الأقل'; return; }
+      var until = endOfDayKW(now + (days - 1) * D), up = {};
+      if (WCUR && WCUR.code && WCUR.code !== c) up['wcode/' + WCUR.code] = null;
+      up['wcode/' + c] = { until: until, created: now };
+      up['wcur'] = { code: c, until: until, set: now };
+      b.disabled = true;
+      db().ref().update(up).then(function () { toast('تم حفظ الكود ✓'); document.getElementById('nw').value = ''; }, function (er) { m.textContent = 'ما انحفظ: ' + (er && er.message); b.disabled = false; });
+    }
+    else if (a === 'gen') {
+      var n = +document.getElementById('n').value || 1, up2 = {}, made = [];
+      while (made.length < n) { var k = rnd(6); if (!OTC[k] && made.indexOf(k) < 0) { made.push(k); up2['otc/' + k] = { created: now }; } }
+      b.disabled = true;
+      db().ref().update(up2).then(function () { tab = 'free'; toast('تم إنشاء ' + n + ' ✓'); }, function (er) { b.disabled = false; toast('ما انحفظت: ' + (er && er.message)); });
+    }
+    else if (a === 'del') { if (confirm('حذف الكود ' + b.dataset.k + '؟')) db().ref('otc/' + b.dataset.k).remove(); }
+  });
+
+  if (window.AQ_USER && firebase.auth().currentUser) start(firebase.auth().currentUser);
+  window.addEventListener('aq:user', function () { start(firebase.auth().currentUser); });
+})();
+</script>
+</body>
+</html>
