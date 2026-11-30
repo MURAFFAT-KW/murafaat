@@ -55,6 +55,13 @@
     '#aqAuth input.nm{direction:' + (EN ? 'ltr' : 'rtl') + '}#aqAuth input:focus{outline:none;border-color:#0554A4}' +
     '#aqAuth .lnk{display:block;width:100%;margin:12px 0 0;padding:6px;border:0;background:none;color:#0554A4;font:500 14px "Readex Pro",system-ui,sans-serif;cursor:pointer}' +
     '#aqAuth .ok{color:#1E8E3E}' +
+    '#aqAuth .rem{display:flex;align-items:center;gap:9px;margin:2px 2px 12px;font:600 14px "Readex Pro",system-ui,sans-serif;cursor:pointer;user-select:none;position:relative;text-align:start}' +
+    '#aqAuth .rem input{position:absolute;opacity:0;width:1px;height:1px;margin:0;padding:0}' +
+    '#aqAuth .rem .bx{width:22px;height:22px;border-radius:7px;border:2px solid #0554A4;display:grid;place-items:center;color:transparent;transition:.15s;flex:none}' +
+    '#aqAuth .rem .bx svg{width:15px;height:15px}#aqAuth .rem input:checked+.bx{background:#0554A4;color:#fff}' +
+    '#aqAuth .rem input:focus-visible+.bx{outline:3px solid rgba(5,84,164,.4);outline-offset:2px}' +
+    '#aqAuth .fkby{position:fixed;left:0;right:0;bottom:calc(46px + env(safe-area-inset-bottom));display:flex;justify-content:center;align-items:center;gap:4px;font:800 10.5px Montserrat,system-ui,sans-serif;letter-spacing:2.4px;opacity:.6}' +
+    '#aqAuth:focus-within .fkby{display:none}' +
     '#aqLang{position:fixed;top:max(10px,env(safe-area-inset-top));' + (EN ? 'right' : 'left') + ':12px;z-index:2;background:' + (dark ? '#18213A' : '#fff') + ';border:1.5px solid ' + (dark ? '#2A3550' : '#D5DBE5') + ';border-radius:99px;padding:5px 14px;font:700 .9rem/1.4 "Readex Pro","Alexandria",system-ui,sans-serif;color:inherit;cursor:pointer;box-shadow:0 3px 10px rgba(18,32,58,.1)}' +
     '#aqAuth .pw{position:relative}#aqAuth .pw input{padding-' + (EN ? 'right' : 'left') + ':52px}' +
     '#aqAuth .eye{position:absolute;top:0;' + (EN ? 'right' : 'left') + ':4px;height:52px;width:46px;border:0;background:none;color:inherit;opacity:.55;cursor:pointer;display:flex;align-items:center;justify-content:center}' +
@@ -96,7 +103,7 @@
   }
 
   var NOTE = function () {
-    return '<p class="note">' + T('بالمتابعة، أنت توافق على <a href="terms.html">الشروط</a> و<a href="privacy.html">سياسة الخصوصية</a>', 'By continuing, you agree to the <a href="terms.html">Terms</a> and <a href="privacy.html">Privacy Policy</a>') + '</p>';
+    return '<div class="fkby" dir="ltr"><svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2 8V2h6" stroke="#F5B800" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>FIKKHA</div><p class="note">' + T('بالمتابعة، أنت توافق على <a href="terms.html">الشروط</a> و<a href="privacy.html">سياسة الخصوصية</a>', 'By continuing, you agree to the <a href="terms.html">Terms</a> and <a href="privacy.html">Privacy Policy</a>') + '</p>';
   };
   function showLogin(msg) {
     var box = ov.querySelector('.box');
@@ -122,6 +129,7 @@
       '<input name="m" type="email" autocomplete="email" inputmode="email" placeholder="' + T('البريد الإلكتروني', 'Email') + '" required>' +
       (rs ? '' : '<div class="pw"><input name="p" type="password" autocomplete="' + (up ? 'new-password' : 'current-password') + '" placeholder="' + T(up ? 'كلمة المرور (٦ أحرف على الأقل)' : 'كلمة المرور', up ? 'Password (6+ characters)' : 'Password') + '" required>' +
         '<button class="eye" type="button" aria-label="' + T('إظهار كلمة المرور', 'Show password') + '">' + EYE + '</button></div>') +
+      (rs ? '' : '<label class="rem"><input name="r" type="checkbox" checked><span class="bx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>' + T('تذكّر تسجيل دخولي', 'Remember me') + '</label>') +
       '<button class="e" type="submit">' + (rs ? T('إرسال الرابط', 'Send link') : up ? T('إنشاء الحساب', 'Create account') : T('تسجيل الدخول', 'Sign in')) + '</button>' +
       '</form><p class="err"></p>' +
       (mode === 'in' ? '<button class="lnk" data-go="reset" type="button">' + T('نسيت كلمة المرور', 'Forgot password') + '</button>' +
@@ -143,9 +151,10 @@
       if (up && !nm) { er.textContent = T('أدخل الاسم.', 'Enter your name.'); return; }
       if (!rs && pw.length < 6) { er.textContent = T('يجب أن تكون كلمة المرور ٦ أحرف على الأقل.', 'Password must be at least 6 characters.'); return; }
       b.disabled = true;
-      var job = rs ? auth.sendPasswordResetEmail(m) :
+      var P = firebase.auth.Auth.Persistence, keepMe = !(f.r && !f.r.checked);
+      var job = (rs ? Promise.resolve() : auth.setPersistence(keepMe ? P.LOCAL : P.SESSION)).then(function () { return rs ? auth.sendPasswordResetEmail(m) :
         up ? auth.createUserWithEmailAndPassword(m, pw).then(function (c) { return c.user.updateProfile({ displayName: nm }).then(function () { return c.user.sendEmailVerification(); }).then(function () { showVerify(c.user); }); }) :
-          auth.signInWithEmailAndPassword(m, pw);
+          auth.signInWithEmailAndPassword(m, pw); });
       job.then(function () {
         if (rs) { er.className = 'err ok'; er.textContent = T('تم إرسال الرابط إلى بريدك الإلكتروني. تحقق من البريد الوارد ومجلد الرسائل غير المرغوب فيها.', 'Link sent. Check your inbox (and junk folder).'); b.disabled = false; }
       }).catch(function (e) { b.disabled = false; er.textContent = errText(e); });
@@ -213,6 +222,7 @@
   function signIn() {
     var b = ov.querySelector('.g'), er = ov.querySelector('.err'); if (b) b.disabled = true; if (er) er.textContent = '';
     var prov = new firebase.auth.GoogleAuthProvider(); prov.setCustomParameters({ prompt: 'select_account' });
+    try { auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL); } catch (x) { }
     auth.signInWithPopup(prov).catch(function (e) {
       if (/popup-blocked|operation-not-supported/.test((e && e.code) || '')) return auth.signInWithRedirect(prov);
       if (b) b.disabled = false; if (er) er.textContent = errText(e);
