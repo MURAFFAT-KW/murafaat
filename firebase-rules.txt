@@ -4,7 +4,7 @@
     ".write": false,
     "docs": {
       "feedback": {
-        ".read": true,
+        ".read": "auth != null && auth.token.email === 'dentistalfahad@gmail.com' && auth.token.email_verified === true",
         "$id": {
           ".write": "!data.exists()",
           ".validate": "newData.isString() && newData.val().length <= 4000"
@@ -13,7 +13,7 @@
       "$game": {
         "$code": {
           ".read": "($game === 'rooms' || $game === 'mazad' || $game === 'nadik' || $game === 'azyaa' || $game === 'aqar') && $code.matches(/^[A-Z0-9]{3,8}$/)",
-          ".write": "($game === 'rooms' || $game === 'mazad' || $game === 'nadik' || $game === 'azyaa' || $game === 'aqar') && $code.matches(/^[A-Z0-9]{3,8}$/)",
+          ".write": "($game === 'rooms' || $game === 'mazad' || $game === 'nadik' || $game === 'azyaa' || $game === 'aqar') && $code.matches(/^[A-Z0-9]{3,8}$/) && (data.exists() || (auth != null && ((auth.token.email_verified === true && root.child('access/' + auth.uid + '/until').val() > now) || (auth != null && auth.token.email === 'dentistalfahad@gmail.com' && auth.token.email_verified === true))))",
           "_d": {
             ".validate": "newData.isString() && newData.val().length <= 300000"
           },
@@ -32,6 +32,43 @@
             }
           }
         }
+      }
+    },
+    "wcode": {
+      ".read": "auth != null && auth.token.email === 'dentistalfahad@gmail.com' && auth.token.email_verified === true",
+      ".write": "auth != null && auth.token.email === 'dentistalfahad@gmail.com' && auth.token.email_verified === true",
+      "$c": {
+        ".read": "auth != null && $c.matches(/^[A-Z0-9]{4,12}$/)",
+        ".validate": "$c.matches(/^[A-Z0-9]{4,12}$/) && newData.child('until').isNumber()"
+      }
+    },
+    "wcur": {
+      ".read": "auth != null && auth.token.email === 'dentistalfahad@gmail.com' && auth.token.email_verified === true",
+      ".write": "auth != null && auth.token.email === 'dentistalfahad@gmail.com' && auth.token.email_verified === true"
+    },
+    "otc": {
+      ".read": "auth != null && auth.token.email === 'dentistalfahad@gmail.com' && auth.token.email_verified === true",
+      ".write": "auth != null && auth.token.email === 'dentistalfahad@gmail.com' && auth.token.email_verified === true",
+      "$c": {
+        ".read": "auth != null && $c.matches(/^[A-Z0-9]{4,12}$/)",
+        "usedBy": {
+          ".write": "auth != null && !data.exists() && newData.val() === auth.uid && root.child('otc/' + $c + '/created').exists()"
+        },
+        "usedAt": {
+          ".write": "auth != null && !data.exists() && newData.parent().child('usedBy').val() === auth.uid",
+          ".validate": "newData.isNumber() && newData.val() <= now + 60000"
+        },
+        "usedEmail": {
+          ".write": "auth != null && !data.exists() && newData.parent().child('usedBy').val() === auth.uid"
+        }
+      }
+    },
+    "access": {
+      ".read": "auth != null && auth.token.email === 'dentistalfahad@gmail.com' && auth.token.email_verified === true",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && newData.exists()",
+        ".validate": "newData.hasChildren(['code','kind','until']) && newData.child('until').isNumber() && newData.child('code').isString() && newData.child('code').val().matches(/^[A-Z0-9]{4,12}$/) && ((newData.child('kind').val() === 'w' && root.child('wcode/' + newData.child('code').val() + '/until').val() >= newData.child('until').val()) || (newData.child('kind').val() === 'o' && root.child('otc/' + newData.child('code').val() + '/usedBy').val() === auth.uid && newData.child('until').val() <= now + 172800000))"
       }
     }
   }
