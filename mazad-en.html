@@ -494,6 +494,9 @@ section.splash.intro .ar{color:#DE0921!important;-webkit-text-fill-color:#DE0921
 
   /* ---------- helpers ---------- */
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  /* بيانات الغرفة يقدر أي أحد معاه الرمز يكتبها: نشيل < > " ' ` من أي قيمة مو نص لاعب (المعرّفات والأرقام تنحط بالـHTML بدون esc) */
+  const SAFEK = /^(name|t|text|desc|lbl|n|club|coach|item|items|list|names|log|msg|err|title)$/, BADC = /[<>"'`]/;
+  const scrub = (v, k) => typeof v === 'string' ? (SAFEK.test(k) ? v : v.replace(/[<>"'`]/g, '')) : Array.isArray(v) ? v.map(x => scrub(x, k)) : (v && typeof v === 'object') ? Object.keys(v).reduce((o, x) => { if (!BADC.test(x) && x !== '__proto__') o[x] = scrub(v[x], x); return o; }, {}) : v;
   const uid = p => p + (++seq) + Math.random().toString(36).slice(2, 6);
   const clone = o => JSON.parse(JSON.stringify(o));
   const P = id => (G && G.players.find(p => p.id === id)) || { id, name: 'Player', gender: 'm' };
@@ -651,7 +654,7 @@ section.splash.intro .ar{color:#DE0921!important;-webkit-text-fill-color:#DE0921
       if (!G) { U.err = 'No room found with this code. Check the code.'; leaveLocal(); render(); }
       return;
     }
-    const d = s.data();
+    const d = scrub(s.data(), '');
     if (!d || d.code !== U.code) return;
   if (d.closed) { if (d.host !== ME_ID) { leaveLocal(); U.err = 'The host ended the game and closed the room.'; render(); } return; }
     if (s.metadata && !s.metadata.fromCache && !s.metadata.hasPendingWrites && d.sentAt && d.host !== ME_ID) {
@@ -698,7 +701,7 @@ section.splash.intro .ar{color:#DE0921!important;-webkit-text-fill-color:#DE0921
   }
   function onInputs(snap) {
     const m = {};
-    snap.docs.forEach(d => { if (d.exists) m[d.id] = d.data(); });
+    snap.docs.forEach(d => { if (d.exists && !BADC.test(d.id)) m[d.id] = scrub(d.data(), ''); });
     INP = m;
     hostStep();
   }
@@ -1293,7 +1296,7 @@ section.splash.intro .ar{color:#DE0921!important;-webkit-text-fill-color:#DE0921
     const r = ranking();
     return '<section class="card"><h2 style="margin-bottom:12px">' + (full ? 'Final standings' : 'Standings now') + '</h2><div class="tbl" role="table">' +
       '<div class="tr th" role="row"><span>#</span><span>Player</span><span>Items</span><span>Wallet</span><span>Profits</span><span>Total</span></div>' +
-      r.map((p, i) => { const e = E(p.id); return '<div class="tr' + (i === 0 ? ' win' : '') + (p.id === ME_ID ? ' me' : '') + '" role="row"><span class="num">' + (i + 1) + '</span><span class="nm">' + esc(p.name) + '</span><span class="num">' + e.items.length + '</span><span class="num">' + e.w + '</span><span class="num">' + e.p + '</span><span class="num tot">' + score(p.id) + '</span></div>'; }).join('') +
+      r.map((p, i) => { const e = E(p.id); return '<div class="tr' + (score(p.id) === score(r[0].id) ? ' win' : '') + (p.id === ME_ID ? ' me' : '') + '" role="row"><span class="num">' + (1 + r.filter(o => score(o.id) > score(p.id)).length) + '</span><span class="nm">' + esc(p.name) + '</span><span class="num">' + e.items.length + '</span><span class="num">' + e.w + '</span><span class="num">' + e.p + '</span><span class="num tot">' + score(p.id) + '</span></div>'; }).join('') +
       '</div><p class="muted small" style="margin-top:10px">Total = (items × ' + G.settings.val + ') + wallet + profits</p></section>';
   }
   function finalView() {
@@ -1302,8 +1305,8 @@ section.splash.intro .ar{color:#DE0921!important;-webkit-text-fill-color:#DE0921
     const topBuyer = G.players.slice().sort((x, y) => (E(y.id).items.length - E(x.id).items.length) || (E(y.id).w - E(x.id).w))[0];
     const tie = r.length > 1 && score(r[1].id) === score(w.id);
     return podiumCard(r.map(p => ({ name: esc(p.name), pts: score(p.id) }))) +
-      '<div class="grid2"><section class="card award"><span class="muted small">Best seller</span><b>' + esc(topSeller.name) + '</b><span class="num">Profits ' + kd(E(topSeller.id).p) + '</span></section>' +
-      '<section class="card award"><span class="muted small">Best buyer</span><b>' + esc(topBuyer.name) + '</b><span class="num">' + E(topBuyer.id).items.length + ' Items</span></section></div>' +
+      ((E(topSeller.id).p > 0 || E(topBuyer.id).items.length) ? '<div class="grid2"' + (E(topSeller.id).p > 0 && E(topBuyer.id).items.length ? '' : ' style="grid-template-columns:1fr"') + '>' + (E(topSeller.id).p > 0 ? '<section class="card award"><span class="muted small">Best seller</span><b>' + esc(topSeller.name) + '</b><span class="num">Profits ' + kd(E(topSeller.id).p) + '</span></section>' : '') +
+      (E(topBuyer.id).items.length ? '<section class="card award"><span class="muted small">Best buyer</span><b>' + esc(topBuyer.name) + '</b><span class="num">' + E(topBuyer.id).items.length + ' Items</span></section>' : '') + '</div>' : '') +
       standings(true) +
       '<section class="card"><h2 style="margin-bottom:12px">Rounds</h2><div class="cases">' + G.history.map(h => '<div class="cr"><span class="q">' + h.no + '. ' + esc(h.item) + '</span><div class="v"><span class="chip">' + esc(P(h.a).name) + ': ' + kd(h.pa) + ' · sold ' + h.na + ((h.cx || '').includes('a') ? ' (cancelled)' : '') + '</span><span class="chip">' + esc(P(h.b).name) + ': ' + kd(h.pb) + ' · sold ' + h.nb + ((h.cx || '').includes('b') ? ' (cancelled)' : '') + '</span></div></div>').join('') + '</div></section>' +
       (inRoom(ME_ID) ? '<section class="card"><h3>Your items</h3><p class="muted">' + (E(ME_ID).items.map(esc).join(', ') || 'You didn’t buy anything') + '</p></section>' : '') +
@@ -1461,8 +1464,8 @@ function beatOn() { if (BEAT_T) return; const b = () => { if (G && isHost()) { t
 function beatOff() { if (BEAT_T) { clearInterval(BEAT_T); BEAT_T = null; } }
 ACT.takeHost = async () => {
     U.modal = null;
-    try { const s = await db.doc(roomPath(U.code)).get(); if (s.exists) G = clone(s.data()); } catch (e) { }
-    if (!G || G.closed || !inRoom(ME_ID)) return; /* استلام الاستضافة: بس إذا المضيف فعلاً منقطع */ let alive = false; try { const bt = await db.doc(roomPath(U.code) + '/priv/beat').get(); const bd = bt.exists ? bt.data() : null, hn = Date.now() - (skew || 0); alive = bd && bd.h === G.host ? hn - bd.t < 40000 : !!(G.sentAt && hn - G.sentAt < 60000); } catch (e) { } if (alive) { toast('The host is still connected, so you can’t take over. This only works if the host has been gone for over 30 seconds.'); if (typeof render === 'function') render(); return; }
+    try { const s = await db.doc(roomPath(U.code)).get(); if (s.exists) G = scrub(s.data(), ''); } catch (e) { }
+    if (!G || G.closed || !inRoom(ME_ID)) return; /* استلام الاستضافة: بس إذا المضيف فعلاً منقطع */ let alive = false; try { const bt = await db.doc(roomPath(U.code) + '/priv/beat').get(); const bd = bt.exists ? bt.data() : null, hn = Date.now() - (skew || 0); alive = bd && bd.h === G.host ? hn - bd.t < 40000 : !!(G.sentAt && hn - G.sentAt < 60000); } catch (e) { } if (alive) { toast('The host is still connected, so you can’t take over. This only works if the host has been gone for over 40 seconds.'); if (typeof render === 'function') render(); return; }
     G.host = ME_ID; await flushDirect(); becomeHost(); toast('You’re the host now.'); render();
   };
 

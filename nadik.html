@@ -353,6 +353,7 @@ body{background-image:linear-gradient(180deg,rgba(29,78,216,.07),transparent 260
 .kpis span{font-size:.76rem;color:var(--muted)}
 .kpis b{font-family:var(--font-d);color:var(--blue);font-size:1rem}
 .rtable{display:grid;gap:6px}
+@media (min-width:760px){.rtable{grid-template-columns:1fr 1fr;align-items:start}}
 .rr{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:8px;align-items:center;border:1px solid var(--line-soft);border-radius:12px;padding:8px 10px;background:#fff}
 .rr[role=button]{cursor:pointer}
 .rr .nb{width:30px;height:30px;border-radius:8px;background:var(--bg-2);display:grid;place-items:center;font-weight:700;font-size:.85rem}
@@ -735,6 +736,9 @@ section.splash.intro .ar{color:#DE0921!important;-webkit-text-fill-color:#DE0921
 
   /* ---------- helpers ---------- */
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  /* بيانات الغرفة يقدر أي أحد معاه الرمز يكتبها: نشيل < > " ' ` من أي قيمة مو نص لاعب (المعرّفات والأرقام تنحط بالـHTML بدون esc) */
+  const SAFEK = /^(name|t|text|desc|lbl|n|club|coach|item|items|list|names|log|msg|err|title)$/, BADC = /[<>"'`]/;
+  const scrub = (v, k) => typeof v === 'string' ? (SAFEK.test(k) ? v : v.replace(/[<>"'`]/g, '')) : Array.isArray(v) ? v.map(x => scrub(x, k)) : (v && typeof v === 'object') ? Object.keys(v).reduce((o, x) => { if (!BADC.test(x) && x !== '__proto__') o[x] = scrub(v[x], x); return o; }, {}) : v;
   const uid = p => p + (++seq) + Math.random().toString(36).slice(2, 6);
   const clone = o => JSON.parse(JSON.stringify(o));
   const P = id => (G && G.players.find(p => p.id === id)) || { id, name: 'لاعب' };
@@ -933,7 +937,7 @@ section.splash.intro .ar{color:#DE0921!important;-webkit-text-fill-color:#DE0921
       if (!G) { U.err = 'ما لقينا غرفة بهذا الرمز. تأكد من الرمز.'; leaveLocal(); render(); }
       return;
     }
-    const d = s.data();
+    const d = scrub(s.data(), '');
     if (!d || d.code !== U.code) return;
   if (d.closed) { if (d.host !== ME_ID) { leaveLocal(); U.err = 'المضيف أنهى اللعبة وسكّر الغرفة.'; render(); } return; }
     if (s.metadata && !s.metadata.fromCache && !s.metadata.hasPendingWrites && d.sentAt && d.host !== ME_ID) {
@@ -977,7 +981,7 @@ section.splash.intro .ar{color:#DE0921!important;-webkit-text-fill-color:#DE0921
   }
   function onInputs(snap) {
     const m = {};
-    snap.docs.forEach(d => { if (d.exists) m[d.id] = d.data(); });
+    snap.docs.forEach(d => { if (d.exists && !BADC.test(d.id)) m[d.id] = scrub(d.data(), ''); });
     Object.keys(m).forEach(id => { const hb = m[id].hb; if (hb && (!INP[id] || INP[id].hb !== hb)) SEEN[id] = Date.now(); });
     INP = m;
     hostStep();
@@ -1918,8 +1922,8 @@ function beatOn() { if (BEAT_T) return; const b = () => { if (G && isHost()) { t
 function beatOff() { if (BEAT_T) { clearInterval(BEAT_T); BEAT_T = null; } }
 ACT.takeHost = async () => {
     U.modal = null;
-    try { const s = await db.doc(roomPath(U.code)).get(); if (s.exists) G = clone(s.data()); } catch (e) { }
-    if (!G || G.closed || !inRoom(ME_ID)) return; /* استلام الاستضافة: بس إذا المضيف فعلاً منقطع */ let alive = false; try { const bt = await db.doc(roomPath(U.code) + '/priv/beat').get(); const bd = bt.exists ? bt.data() : null, hn = Date.now() - (skew || 0); alive = bd && bd.h === G.host ? hn - bd.t < 40000 : !!(G.sentAt && hn - G.sentAt < 60000); } catch (e) { } if (alive) { toast('المضيف متصل الحين، فما تقدر تستلم الاستضافة. هالخيار يشتغل بس إذا المضيف انقطع أكثر من نص دقيقة.'); if (typeof render === 'function') render(); return; }
+    try { const s = await db.doc(roomPath(U.code)).get(); if (s.exists) G = scrub(s.data(), ''); } catch (e) { }
+    if (!G || G.closed || !inRoom(ME_ID)) return; /* استلام الاستضافة: بس إذا المضيف فعلاً منقطع */ let alive = false; try { const bt = await db.doc(roomPath(U.code) + '/priv/beat').get(); const bd = bt.exists ? bt.data() : null, hn = Date.now() - (skew || 0); alive = bd && bd.h === G.host ? hn - bd.t < 40000 : !!(G.sentAt && hn - G.sentAt < 60000); } catch (e) { } if (alive) { toast('المضيف متصل الحين، فما تقدر تستلم الاستضافة. هالخيار يشتغل بس إذا المضيف انقطع أكثر من ٤٠ ثانية.'); if (typeof render === 'function') render(); return; }
     G.host = ME_ID; await flushDirect(); becomeHost(); toast('صرت المضيف.'); render();
   };
   ACT.create = async () => {

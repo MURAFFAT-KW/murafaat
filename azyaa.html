@@ -343,6 +343,9 @@ const U = { splash: true, ready: false, view: 'home', modal: null, draft: {}, er
 /* ---------- أدوات ---------- */
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/* بيانات الغرفة يقدر أي أحد معاه الرمز يكتبها: نشيل < > " ' ` من أي قيمة مو نص لاعب (المعرّفات والأرقام تنحط بالـHTML بدون esc) */
+const SAFEK = /^(name|t|text|desc|lbl|n|club|coach|item|items|list|names|log|msg|err|title)$/, BADC = /[<>"'`]/;
+const scrub = (v, k) => typeof v === 'string' ? (SAFEK.test(k) ? v : v.replace(/[<>"'`]/g, '')) : Array.isArray(v) ? v.map(x => scrub(x, k)) : (v && typeof v === 'object') ? Object.keys(v).reduce((o, x) => { if (!BADC.test(x) && x !== '__proto__') o[x] = scrub(v[x], x); return o; }, {}) : v;
 const clone = o => JSON.parse(JSON.stringify(o));
 const uid = p => p + (++seq) + Math.random().toString(36).slice(2, 7);
 const shuffle = a => { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; };
@@ -415,7 +418,7 @@ function unsubscribe() {
 }
 function onRoomSnap(s) {
   if (!s || !s.exists) { if (!G) { U.err = L('ما لقينا غرفة بهذا الرمز. تأكد من الرمز.', 'No room with that code. Check the code.'); leaveLocal(); render(); } return; }
-  const d = s.data();
+  const d = scrub(s.data(), '');
   if (!d || d.code !== U.code) return;
   if (d.closed) { if (d.host !== ME_ID) { leaveLocal(); U.err = L('المضيف أنهى اللعبة وسكّر الغرفة.', 'The host ended the game and closed the room.'); render(); } return; }
   if (d.sentAt && d.host !== ME_ID) { const o = Date.now() - d.sentAt; if (skew === null || o < skew) skew = o; }
@@ -452,7 +455,7 @@ function stopHost() { beatOff();
   if (hostTick) { clearInterval(hostTick); hostTick = null; }
   INP = {};
 }
-function onInputs(snap) { const m = {}; snap.docs.forEach(d => { if (d.exists) m[d.id] = d.data(); }); INP = m; hostStep(); }
+function onInputs(snap) { const m = {}; snap.docs.forEach(d => { if (d.exists && !BADC.test(d.id)) m[d.id] = scrub(d.data(), ''); }); INP = m; hostStep(); }
 function leaveLocal() {
   unsubscribe();
   G = null; ME = null; U.code = ''; U.view = 'home'; U.modal = null; skew = null; HIST.length = 0;
@@ -745,8 +748,8 @@ function beatOn() { if (BEAT_T) return; const b = () => { if (G && isHost()) { t
 function beatOff() { if (BEAT_T) { clearInterval(BEAT_T); BEAT_T = null; } }
 ACT.takeHost = async () => {
   U.modal = null;
-  try { const s = await db.doc(roomPath(U.code)).get(); if (s.exists) G = clone(s.data()); } catch (e) { }
-  if (!G || G.closed || !inRoom(ME_ID)) return; /* استلام الاستضافة: بس إذا المضيف فعلاً منقطع */ let alive = false; try { const bt = await db.doc(roomPath(U.code) + '/priv/beat').get(); const bd = bt.exists ? bt.data() : null, hn = Date.now() - (skew || 0); alive = bd && bd.h === G.host ? hn - bd.t < 40000 : !!(G.sentAt && hn - G.sentAt < 60000); } catch (e) { } if (alive) { toast(L('المضيف متصل الحين، فما تقدر تستلم الاستضافة. هالخيار يشتغل بس إذا المضيف انقطع أكثر من نص دقيقة.', 'The host is still connected, so you can’t take over. This only works if the host has been gone for over 30 seconds.')); if (typeof render === 'function') render(); return; }
+  try { const s = await db.doc(roomPath(U.code)).get(); if (s.exists) G = scrub(s.data(), ''); } catch (e) { }
+  if (!G || G.closed || !inRoom(ME_ID)) return; /* استلام الاستضافة: بس إذا المضيف فعلاً منقطع */ let alive = false; try { const bt = await db.doc(roomPath(U.code) + '/priv/beat').get(); const bd = bt.exists ? bt.data() : null, hn = Date.now() - (skew || 0); alive = bd && bd.h === G.host ? hn - bd.t < 40000 : !!(G.sentAt && hn - G.sentAt < 60000); } catch (e) { } if (alive) { toast(L('المضيف متصل الحين، فما تقدر تستلم الاستضافة. هالخيار يشتغل بس إذا المضيف انقطع أكثر من ٤٠ ثانية.', 'The host is still connected, so you can’t take over. This only works if the host has been gone for over 40 seconds.')); if (typeof render === 'function') render(); return; }
   G.host = ME_ID; await flushDirect(); becomeHost(); toast(L('صرت المضيف.', 'You’re now the host.'));
 };
 ACT.create = async () => {

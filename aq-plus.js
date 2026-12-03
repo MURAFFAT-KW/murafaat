@@ -15,7 +15,7 @@
   /* اسم المرحلة + التلميح: [عربي, English, تلميح عربي, English hint] */
   var P = {
     murafaat: {
-      perks: ['المزايا', 'Perks', 'اختر مزاياك بسرية. كل ميزة تنستخدم مرة وحدة باللعبة.', 'Pick your perks in secret. Each one works once per game.'],
+      perks: ['المزايا', 'Perks', 'اختر مزاياك بسرية. كل ميزة تنستخدم مرة وحدة بالسؤال.', 'Pick your perks in secret. Each one works once per question.'],
       qwrite: ['كتابة الأسئلة', 'Writing questions', 'اكتب أسئلة تختلف عليها الآراء، محد يشوف اللي تكتبه.', 'Write questions people disagree on. Nobody sees what you write.'],
       qreview: ['مراجعة الأسئلة', 'Reviewing questions', 'المضيف يراجع الأسئلة قبل لا نبدأ.', 'The host reviews the questions before we start.'],
       addq: ['أسئلة زيادة', 'More questions', 'نحتاج أسئلة زيادة، أضيفوا.', 'We need a few more questions. Add some.'],

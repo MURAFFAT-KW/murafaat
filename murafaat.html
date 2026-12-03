@@ -756,6 +756,33 @@ if (typeof module !== 'undefined') module.exports = MZ;
   const nowH = () => (isHost() ? Date.now() : Date.now() - (skew || 0));
   const inp = id => (id === ME_ID ? ME : INP[id]) || {};
   const ansOf = (qid, pid) => String(((ANS[qid] || {})[pid]) || '').trim();
+  /* حماية: أي أحد يعرف رمز الغرفة يقدر يكتب بقاعدة البيانات، فننظّف بيانات الغرفة قبل لا نعرضها (أرقام = أرقام، المعرّفات حروف وأرقام بس) */
+  const okId = id => typeof id === 'string' && /^[A-Za-z0-9_\-~:@+]{1,130}$/.test(id);
+  const num = (x, f) => (typeof x === 'number' && isFinite(x) ? x : (typeof x === 'string' && x.trim() !== '' && isFinite(+x) ? +x : f));
+  const arr = a => (Array.isArray(a) ? a : []);
+  const DEFS = { hostPlays: 1, players: 3, questions: 3, rounds: 3, cases: 3, prep: 60, plead: 60, replySec: 30, voteSec: 60, objSec: 30, perQ: 2 };
+  function sanG(d) {
+    const ids = a => arr(a).filter(okId), tl = t => (t && typeof t === 'object' ? Object.assign(t, { A: num(t.A, 0), B: num(t.B, 0), none: num(t.none, 0) }) : t);
+    d.players = arr(d.players).filter(p => p && typeof p === 'object' && okId(p.id)).map(p => Object.assign(p, { name: String(p.name == null ? '' : p.name).slice(0, 40), gender: p.gender === 'f' ? 'f' : 'm', score: num(p.score, 0), perks: arr(p.perks).filter(id => PERKS.some(k => k.id === id)) }));
+    const s = d.settings = (d.settings && typeof d.settings === 'object') ? d.settings : {};
+    Object.keys(DEFS).forEach(k => { s[k] = num(s[k], DEFS[k]); }); s.source = s.source === 'custom' ? 'custom' : 'preset'; if (!PACKS[s.pack]) s.pack = 'all';
+    ['gameNo', 'caseNo', 'ansRound', 'rev', 'sentAt'].forEach(k => { d[k] = num(d[k], 0); });
+    ['order', 'pool', 'spares', 'qShown', 'ansQueue', 'prog'].forEach(k => { d[k] = ids(d[k]); });
+    if (!d.qmap || typeof d.qmap !== 'object') d.qmap = {};
+    if (d.nocase) d.nocase = { n: num(d.nocase.n, 0), d: num(d.nocase.d, 0) };
+    d.results = arr(d.results).filter(r => r && typeof r === 'object').map(r => Object.assign(r, { no: num(r.no, 0), pts: num(r.pts, 0), v1: tl(r.v1) || { A: 0, B: 0, none: 0 }, rounds: arr(r.rounds).filter(x => x && typeof x === 'object').map(tl) }));
+    const c = d.cur;
+    if (c && typeof c === 'object') {
+      if (c.v1) tl(c.v1); if (c.lastT) tl(c.lastT); if (c.final) c.final.pts = num(c.final.pts, 0);
+      if (c.vote) { c.vote.round = num(c.vote.round, 1); c.vote.done = ids(c.vote.done); }
+      if (c.timer) ['total', 'remaining', 'endsAt'].forEach(k => { c.timer[k] = num(c.timer[k], 0); });
+      c.jurors = ids(c.jurors); c.jurorsNow = ids(c.jurorsNow); c.witCands = ids(c.witCands);
+      if (c.teamCands) c.teamCands = { A: ids(c.teamCands.A), B: ids(c.teamCands.B) };
+      c.notes = arr(c.notes).map(String);
+    }
+    return d;
+  }
+
   /* trial lock: a phone that opened an invite link only plays through invite links */
   const isGuest = () => false; /* قفل رابط الدعوة انلغى */
   const markGuest = () => { try { localStorage.removeItem('aqnieni.guest'); } catch (e) { } };
@@ -894,7 +921,8 @@ if (typeof module !== 'undefined') module.exports = MZ;
       return;
     }
     const d = s.data();
-    if (!d || d.code !== U.code) return;
+    if (!d || typeof d !== 'object' || d.code !== U.code) return;
+    sanG(d); if (U.offline === 'net') U.offline = '';
   if (d.closed) { if (d.host !== ME_ID) { leaveLocal(); U.err = 'المضيف أنهى اللعبة وسكّر الغرفة.'; render(); } return; }
     if (s.metadata && !s.metadata.fromCache && !s.metadata.hasPendingWrites && d.sentAt && d.host !== ME_ID) {
       const o = Date.now() - d.sentAt;
@@ -969,7 +997,7 @@ if (typeof module !== 'undefined') module.exports = MZ;
     let ch = false;
     Object.keys(INP).forEach(id => {
       const d = INP[id];
-      if (!d || id === ME_ID) return;
+      if (!d || typeof d !== 'object' || id === ME_ID || !okId(id)) return;
       const p = G.players.find(x => x.id === id);
       if (G.phase === 'lobby' && p && (d.room !== G.code || !d.name)) { G.players = G.players.filter(x => x.id !== id); ch = true; return; }
       if (d.room !== G.code) return;
@@ -982,7 +1010,7 @@ if (typeof module !== 'undefined') module.exports = MZ;
     });
     Object.keys(INP).forEach(id => {
       if (id === ME_ID || !inRoom(id)) return;
-      (INP[id].reqs || []).forEach(r => {
+      arr(INP[id].reqs).forEach(r => {
         if (!r || !(r.n > (G.reqSeen[id] || 0))) return;
         G.reqSeen[id] = r.n; ch = true;
         if (r.g === G.gameNo) applyReq(id, r);
@@ -1408,7 +1436,7 @@ if (typeof module !== 'undefined') module.exports = MZ;
     const seg = (k, vals, unit) => '<div class="seg-wide" role="group">' + vals.map(v => '<button data-act="set" data-k="' + k + '" data-v="' + v + '" class="' + (s[k] === v ? 'on' : '') + '" aria-pressed="' + (s[k] === v) + '">' + v + (unit || '') + '</button>').join('') + '</div>';
     const rows = G.players.map(p => '<div class="prow"><div>' + avatar(p, 46) + '</div><div class="fields"><b style="flex:1">' + esc(p.name) + (p.id === ME_ID ? ' <span class="muted small">(أنت)</span>' : '') + '</b>' +
       (p.id === G.host ? '<span class="chip gold">المضيف</span>' : '') + '' +
-      (host && p.id !== ME_ID ? '<button class="x" data-act="kick" data-id="' + p.id + '" aria-label="إزالة ' + esc(p.name) + '">×</button>' : '') + '</div></div>').join('');
+      (host && p.id !== ME_ID ? '<button class="x" data-act="kick" data-id="' + esc(p.id) + '" aria-label="إزالة ' + esc(p.name) + '">×</button>' : '') + '</div></div>').join('');
     const settings = host ? '<section class="card" style="display:grid;gap:18px"><h2>إعدادات اللعبة</h2>' +
       '<div class="labelled"><span class="lbl">عدد اللاعبين (المحامين)</span>' + stp('players', 3, 25) + '</div>' +
       '<div class="labelled"><span class="lbl">عدد الجولات</span>' + stp('rounds', 1, 30) + '<span class="muted small">كل جولة مواجهة وحدة: طرفين وسؤال واحد. يعني ' + s.rounds + ' مواجهات باللعبة.</span></div>' +
@@ -1461,7 +1489,7 @@ if (typeof module !== 'undefined') module.exports = MZ;
     const mine = ME && ME.ans && ME.ans.r === G.ansRound;
     if (mine) return '<section class="card pass"><h2>وصلت إجاباتك</h2><p class="muted">إجاباتك سرية ولا تظهر بأسماء أصحابها.</p></section>' + progBox('الإجابات السرية') + hostNext(G.ansReturn === 'start' ? 'بدء الأسئلة' : 'متابعة السؤال', 'answersNext');
     return '<section class="card" style="display:grid;gap:14px"><div><h2 style="margin:0">إجاباتك السرية</h2><span class="muted small">اكتب رأيك الحقيقي بكلمة أو كلمتين. اترك الإجابة فارغة إن ما تبي تجاوب.</span></div>' +
-      G.ansQueue.map((qid, i) => '<div class="qa"><label class="qt" for="an' + i + '">' + (i + 1) + '. ' + esc(G.qmap[qid].text) + '</label><input class="field" id="an' + i + '" data-bind="ans" data-q="' + qid + '" value="' + esc(U.draft[qid] || '') + '" maxlength="40" autocomplete="off" placeholder="إجابتك"></div>').join('') + '</section>' +
+      G.ansQueue.map((qid, i) => '<div class="qa"><label class="qt" for="an' + i + '">' + (i + 1) + '. ' + esc(G.qmap[qid].text) + '</label><input class="field" id="an' + i + '" data-bind="ans" data-q="' + esc(qid) + '" value="' + esc(U.draft[qid] || '') + '" maxlength="40" autocomplete="off" placeholder="إجابتك"></div>').join('') + '</section>' +
       '<button class="btn xl primary" data-act="submitAnswers">إرسال إجاباتي</button>' + progBox('من أكمل');
   }
   function nocaseView() {
@@ -1676,7 +1704,7 @@ if (typeof module !== 'undefined') module.exports = MZ;
     } else if (m.type === 'take') {
       body = '<h2>استلام الاستضافة؟</h2><p class="muted">استخدمها فقط إذا المضيف طلع أو تلفونه فصل. بتصير أنت اللي ينقل اللعبة بين المراحل.</p><div class="btn-row"><button class="btn primary" data-act="takeHost">استلام</button><button class="btn" data-act="closeModal">إلغاء</button></div>';
     } else if (m.type === 'hand') {
-      body = '<h2>اختر المضيف الجديد</h2><div class="cands">' + G.players.filter(p => p.id !== ME_ID).map(p => '<button class="cand" data-act="handTo" data-id="' + p.id + '">' + avatar(p, 40) + '<b>' + esc(p.name) + '</b></button>').join('') + '</div><button class="btn ghost" data-act="closeModal">إلغاء</button>';
+      body = '<h2>اختر المضيف الجديد</h2><div class="cands">' + G.players.filter(p => p.id !== ME_ID).map(p => '<button class="cand" data-act="handTo" data-id="' + esc(p.id) + '">' + avatar(p, 40) + '<b>' + esc(p.name) + '</b></button>').join('') + '</div><button class="btn ghost" data-act="closeModal">إلغاء</button>';
     } else if (m.type === 'leave') {
       const warn = isHost() && G ? 'أنت المضيف. إذا طلعت، اللعبة بتنتهي وتتسكر عند الكل.' : 'تقدر ترجع للغرفة بنفس الرمز.';
       body = '<h2>الخروج من الغرفة؟</h2><p class="muted">' + warn + '</p><div class="btn-row"><button class="btn danger" data-act="leave">خروج</button><button class="btn" data-act="closeModal">إلغاء</button></div>';
@@ -1684,9 +1712,9 @@ if (typeof module !== 'undefined') module.exports = MZ;
       body = '<h2>متابعة بدون الباقين؟</h2><p class="muted">اللي ما أكمل بيُعتبر بدون ' + (G.phase === 'perks' ? 'مزايا' : (G.phase === 'qwrite' ? 'أسئلة' : 'إجابات')) + ' في هذه المرحلة.</p><div class="btn-row"><button class="btn primary" data-act="forceGo">متابعة</button><button class="btn" data-act="closeModal">إلغاء</button></div>';
     } else if (m.type === 'team') {
       const cands = (G.cur.teamCands || {})[m.side] || [];
-      body = '<h2>اختر المساعد</h2><p class="muted">اللاعبون اللي إجابتهم تختلف عن إجابتك وعن الرأي اللي تدافع عنه. المساعد يطلع من هيئة المحلفين.</p><div class="cands">' + cands.map(id => '<button class="cand" data-act="pickHelper" data-pid="' + id + '">' + avatar(P(id), 44) + '<b>' + esc(P(id).name) + '</b></button>').join('') + '</div><button class="btn ghost" data-act="closeModal">إلغاء</button>';
+      body = '<h2>اختر المساعد</h2><p class="muted">اللاعبون اللي إجابتهم تختلف عن إجابتك وعن الرأي اللي تدافع عنه. المساعد يطلع من هيئة المحلفين.</p><div class="cands">' + cands.map(id => '<button class="cand" data-act="pickHelper" data-pid="' + esc(id) + '">' + avatar(P(id), 44) + '<b>' + esc(P(id).name) + '</b></button>').join('') + '</div><button class="btn ghost" data-act="closeModal">إلغاء</button>';
     } else if (m.type === 'wit') {
-      body = '<h2>استدعاء شاهد</h2><p class="muted">اختر لاعبًا محايدًا يكتب رأيه من تلفونه. يبقى ضمن هيئة المحلفين.</p><div class="cands">' + (G.cur.witCands || []).map(id => '<button class="cand" data-act="pickWitness" data-pid="' + id + '">' + avatar(P(id), 44) + '<b>' + esc(P(id).name) + '</b></button>').join('') + '</div><button class="btn ghost" data-act="closeModal">إلغاء</button>';
+      body = '<h2>استدعاء شاهد</h2><p class="muted">اختر لاعبًا محايدًا يكتب رأيه من تلفونه. يبقى ضمن هيئة المحلفين.</p><div class="cands">' + (G.cur.witCands || []).map(id => '<button class="cand" data-act="pickWitness" data-pid="' + esc(id) + '">' + avatar(P(id), 44) + '<b>' + esc(P(id).name) + '</b></button>').join('') + '</div><button class="btn ghost" data-act="closeModal">إلغاء</button>';
     }
     return '<div class="ov" data-act="ovClose"><div class="dlg" role="dialog" aria-modal="true">' + body + '</div></div>';
   }
@@ -1801,7 +1829,7 @@ function beatOn() { if (BEAT_T) return; const b = () => { if (G && isHost()) { t
 function beatOff() { if (BEAT_T) { clearInterval(BEAT_T); BEAT_T = null; } }
 ACT.takeHost = async () => {
     U.modal = null;
-    try { const s = await db.doc(roomPath(U.code)).get(); if (s.exists) G = clone(s.data()); } catch (e) { }
+    try { const s = await db.doc(roomPath(U.code)).get(); if (s.exists && s.data()) G = sanG(clone(s.data())); } catch (e) { }
     if (!G || G.closed || !inRoom(ME_ID)) return; /* استلام الاستضافة: بس إذا المضيف فعلاً منقطع */ let alive = false; try { const bt = await db.doc(roomPath(U.code) + '/priv/beat').get(); const bd = bt.exists ? bt.data() : null, hn = Date.now() - (skew || 0); alive = bd && bd.h === G.host ? hn - bd.t < 40000 : !!(G.sentAt && hn - G.sentAt < 60000); } catch (e) { } if (alive) { toast('المضيف متصل الحين، فما تقدر تستلم الاستضافة. هالخيار يشتغل بس إذا المضيف انقطع أكثر من نص دقيقة.'); if (typeof render === 'function') render(); return; }
     G.host = ME_ID; await flushDirect(); becomeHost(); toast('صرت المضيف.'); render();
   };
@@ -1905,7 +1933,7 @@ ACT.takeHost = async () => {
   };
   ACT.confirmPerks = async () => { ME = ME || blankMe(U.code); ME.perks = { g: G.gameNo, list: U.perks.slice(0, 3), done: true }; await saveMe(); };
   function perksProceed() {
-    G.players.forEach(p => { const x = inp(p.id).perks; p.perks = x && x.g === G.gameNo && x.done ? (x.list || []).filter(id => PERKS.some(k => k.id === id)).slice(0, 3) : []; });
+    G.players.forEach(p => { const x = inp(p.id).perks; p.perks = x && x.g === G.gameNo && x.done ? arr(x.list).filter(id => PERKS.some(k => k.id === id)).slice(0, 3) : []; });
     G.prog = [];
     if (G.settings.source === 'custom') { G.questions = []; G.phase = 'qwrite'; }
     else buildPool();
@@ -1922,7 +1950,7 @@ ACT.takeHost = async () => {
   };
   function qwriteProceed() {
     const qs = [], seen = [];
-    G.players.forEach(p => { const x = inp(p.id).qs; if (x && x.g === G.gameNo) (x.list || []).forEach(t => { t = String(t).trim(); if (t.length >= 4 && !seen.includes(norm(t))) { seen.push(norm(t)); qs.push({ id: uid('q'), text: t }); } }); });
+    G.players.forEach(p => { const x = inp(p.id).qs; if (x && x.g === G.gameNo) arr(x.list).forEach(t => { t = String(t).trim().slice(0, 90); if (t.length >= 4 && !seen.includes(norm(t))) { seen.push(norm(t)); qs.push({ id: uid('q'), text: t }); } }); });
     G.questions = qs; G.qmap = {};
     qs.forEach(q => (G.qmap[q.id] = { id: q.id, text: q.text, opts: null }));
     G.qShown = shuffle(qs.map(q => q.id)); G.phase = 'qreview'; G.prog = [];

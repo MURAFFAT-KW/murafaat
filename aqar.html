@@ -385,6 +385,9 @@ const U = { splash: true, ready: false, view: 'home', modal: null, draft: {}, er
 /* ---------- أدوات ---------- */
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/* بيانات الغرفة يقدر أي أحد معاه الرمز يكتبها: نشيل < > " ' ` من أي قيمة مو نص لاعب (المعرّفات والأرقام تنحط بالـHTML بدون esc) */
+const SAFEK = /^(name|t|text|desc|lbl|n|club|coach|item|items|list|names|log|msg|err|title)$/, BADC = /[<>"'`]/;
+const scrub = (v, k) => typeof v === 'string' ? (SAFEK.test(k) ? v : v.replace(/[<>"'`]/g, '')) : Array.isArray(v) ? v.map(x => scrub(x, k)) : (v && typeof v === 'object') ? Object.keys(v).reduce((o, x) => { if (!BADC.test(x) && x !== '__proto__') o[x] = scrub(v[x], x); return o; }, {}) : v;
 const clone = o => JSON.parse(JSON.stringify(o));
 const uid = p => p + (++seq) + Math.random().toString(36).slice(2, 7);
 const shuffle = a => { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; };
@@ -457,7 +460,7 @@ function unsubscribe() {
 }
 function onRoomSnap(s) {
   if (!s || !s.exists) { if (!G) { U.err = L('ما لقينا غرفة بهذا الرمز. تأكد من الرمز.', 'No room with that code. Check the code.'); leaveLocal(); render(); } return; }
-  const d = s.data();
+  const d = scrub(s.data(), '');
   if (!d || d.code !== U.code) return;
   if (d.closed) { if (d.host !== ME_ID) { leaveLocal(); U.err = L('المضيف أنهى اللعبة وسكّر الغرفة.', 'The host ended the game and closed the room.'); render(); } return; }
   if (d.sentAt && d.host !== ME_ID) { const o = Date.now() - d.sentAt; if (skew === null || o < skew) skew = o; }
@@ -494,7 +497,7 @@ function stopHost() { beatOff();
   if (hostTick) { clearInterval(hostTick); hostTick = null; }
   INP = {};
 }
-function onInputs(snap) { const m = {}; snap.docs.forEach(d => { if (d.exists) m[d.id] = d.data(); }); INP = m; hostStep(); }
+function onInputs(snap) { const m = {}; snap.docs.forEach(d => { if (d.exists && !BADC.test(d.id)) m[d.id] = scrub(d.data(), ''); }); INP = m; hostStep(); }
 function leaveLocal() {
   unsubscribe();
   G = null; ME = null; U.code = ''; U.view = 'home'; U.modal = null; skew = null; HIST.length = 0;
@@ -787,8 +790,8 @@ function beatOn() { if (BEAT_T) return; const b = () => { if (G && isHost()) { t
 function beatOff() { if (BEAT_T) { clearInterval(BEAT_T); BEAT_T = null; } }
 ACT.takeHost = async () => {
   U.modal = null;
-  try { const s = await db.doc(roomPath(U.code)).get(); if (s.exists) G = clone(s.data()); } catch (e) { }
-  if (!G || G.closed || !inRoom(ME_ID)) return; /* استلام الاستضافة: بس إذا المضيف فعلاً منقطع */ let alive = false; try { const bt = await db.doc(roomPath(U.code) + '/priv/beat').get(); const bd = bt.exists ? bt.data() : null, hn = Date.now() - (skew || 0); alive = bd && bd.h === G.host ? hn - bd.t < 40000 : !!(G.sentAt && hn - G.sentAt < 60000); } catch (e) { } if (alive) { toast(L('المضيف متصل الحين، فما تقدر تستلم الاستضافة. هالخيار يشتغل بس إذا المضيف انقطع أكثر من نص دقيقة.', 'The host is still connected, so you can’t take over. This only works if the host has been gone for over 30 seconds.')); if (typeof render === 'function') render(); return; }
+  try { const s = await db.doc(roomPath(U.code)).get(); if (s.exists) G = scrub(s.data(), ''); } catch (e) { }
+  if (!G || G.closed || !inRoom(ME_ID)) return; /* استلام الاستضافة: بس إذا المضيف فعلاً منقطع */ let alive = false; try { const bt = await db.doc(roomPath(U.code) + '/priv/beat').get(); const bd = bt.exists ? bt.data() : null, hn = Date.now() - (skew || 0); alive = bd && bd.h === G.host ? hn - bd.t < 40000 : !!(G.sentAt && hn - G.sentAt < 60000); } catch (e) { } if (alive) { toast(L('المضيف متصل الحين، فما تقدر تستلم الاستضافة. هالخيار يشتغل بس إذا المضيف انقطع أكثر من ٤٠ ثانية.', 'The host is still connected, so you can’t take over. This only works if the host has been gone for over 40 seconds.')); if (typeof render === 'function') render(); return; }
   G.host = ME_ID; await flushDirect(); becomeHost(); toast(L('صرت المضيف.', 'You’re now the host.'));
 };
 ACT.create = async () => {
@@ -1388,8 +1391,8 @@ function applyPerk(id, r) {
   if (k === 'protect') { G.protectedRound[id] = G.round; use(); addLog(`🛡️ ${nm} ${L('محمي هالجولة', 'is protected this round')}`); }
   if (k === 'negotiator') { const cur = G.presenters[G.pIdx]; if (!cur || cur.id !== id) return; G.negotiator[id] = G.round; use(); addLog(`🧑‍💼 ${nm}: ${pk}`); }
   if (k === 'addons') { const pr = byId(G.props, r.target), e = byId(CONFIG.extras, r.target2); if (!pr || pr.owner !== id || !e || pr.extras.includes(e.id) || G.budget[id] < e.price) return; G.budget[id] -= e.price; pr.extras.push(e.id); pr.cost += e.price; use(); addLog(`🏗️ ${nm}: ${N(e.name)}`); }
-  if (k === 'glitch') { const d = G.dealsList.find(x => x.id === r.target && x.status === 'pending'); if (!d) return; d.status = 'cancelled'; use(); addLog(`⚠️ ${nm}: ${L('انلغت بيعة', 'cancelled a deal')} (${P(d.seller).name} ${L('←', '→')} ${P(d.buyer).name})`); }
-  if (k === 'outbid') { const d = G.dealsList.find(x => x.id === r.target && x.status === 'pending'); const price = +r.price; if (!d || d.buyer === id || d.seller === id || isProt(d.buyer) || !(price > d.price) || G.budget[id] < price) return; const old = d.buyer; d.buyer = id; d.price = price; use(); addLog(`⬆️ ${nm} ${L('زايد على', 'outbid')} ${P(old).name}: ${money(price)}`); }
+  if (k === 'glitch') { const d = G.dealsList.find(x => x.id === r.target && x.status === 'pending'); if (!d) return; d.status = 'cancelled'; if (d.credit) { G.budget[d.buyer] += d.credit; d.credit = 0; } use(); addLog(`⚠️ ${nm}: ${L('انلغت بيعة', 'cancelled a deal')} (${P(d.seller).name} ${L('←', '→')} ${P(d.buyer).name})`); }
+  if (k === 'outbid') { const d = G.dealsList.find(x => x.id === r.target && x.status === 'pending'); const price = +r.price; if (!d || d.buyer === id || d.seller === id || isProt(d.buyer) || !(price > d.price) || G.budget[id] < price) return; const old = d.buyer; if (d.credit) { G.budget[old] += d.credit; d.credit = 0; } d.buyer = id; d.price = price; use(); addLog(`⬆️ ${nm} ${L('زايد على', 'outbid')} ${P(old).name}: ${money(price)}`); }
   if (k === 'hijack') {
     const d = G.roundDone.find(x => x.id === r.target); const price = +r.price; if (!d) return;
     const pr = byId(G.props, d.propId); if (!pr || pr.owner !== d.buyer || d.buyer === id || d.seller === id || isProt(d.buyer) || !(price > d.price) || G.budget[id] < price) return;
@@ -1440,14 +1443,14 @@ ACT.dealsEnd = H(() => phaseTo(() => {
   const done = [];
   G.dealsList.filter(d => d.status === 'pending').forEach(d => {
     const pr = byId(G.props, d.propId), pay = d.price - (d.credit || 0);
-    if (!pr || pr.owner !== d.seller || G.budget[d.buyer] < pay) { d.status = 'cancelled'; return; }
+    if (!pr || pr.owner !== d.seller || G.budget[d.buyer] < pay) { d.status = 'cancelled'; if (d.credit) G.budget[pr && pr.owner === d.seller ? d.seller : d.buyer] += d.credit; return; }
     G.budget[d.buyer] -= pay; G.budget[d.seller] += d.price;
     G.profit[d.seller] = (G.profit[d.seller] || 0) + d.price - pr.cost; G.dealsN[d.seller]++; G.dealsN[d.buyer]++;
     pr.owner = d.buyer; pr.cost = d.price; pr.asking = d.price; d.status = 'done'; done.push(d);
   });
   G.roundDone = done; G.offers = []; G.rentReqs = []; G.phase = 'summary'; G.endsAt = 0;
 }));
-ACT.summaryNext = H(() => phaseTo(() => { if (G.round < G.settings.rounds) startRound(G.round + 1); else { G.phase = 'vote'; setTimer(G.settings.voteTime); } }));
+ACT.summaryNext = H(() => phaseTo(() => { if (G.round < G.settings.rounds) startRound(G.round + 1); else { (G.holds || []).forEach(h => { G.budget[h.holder] = (G.budget[h.holder] || 0) + h.amount; }); G.holds = []; G.phase = 'vote'; setTimer(G.settings.voteTime); } }));
 ACT.voteEnd = H(() => phaseTo(() => {
   G.votes = {}; G.players.forEach(p => { G.votes[p.id] = 0; });
   G.players.forEach(p => { const v = inp(p.id).vote; if (v && v.g === G.gameNo && v.v !== p.id && inRoom(v.v)) G.votes[v.v]++; });
