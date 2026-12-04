@@ -70,6 +70,28 @@
         ".write": "auth != null && auth.uid === $uid && newData.exists()",
         ".validate": "newData.hasChildren(['code','kind','until']) && newData.child('until').isNumber() && newData.child('code').isString() && newData.child('code').val().matches(/^[A-Z0-9]{4,12}$/) && ((newData.child('kind').val() === 'w' && root.child('wcode/' + newData.child('code').val() + '/until').val() >= newData.child('until').val()) || (newData.child('kind').val() === 'o' && root.child('otc/' + newData.child('code').val() + '/usedBy').val() === auth.uid && newData.child('until').val() <= now + 172800000))"
       }
+    },
+    "fikkha": {
+      "members": {
+        ".read": "auth != null && (root.child('fikkha/members/' + auth.uid).exists() || (auth != null && auth.token.email === 'dentistalfahad@gmail.com' && auth.token.email_verified === true))",
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.token.email === 'dentistalfahad@gmail.com' && auth.token.email_verified === true",
+          ".validate": "!newData.exists() || newData.hasChildren(['email','at'])"
+        }
+      },
+      "requests": {
+        ".read": "auth != null && auth.token.email === 'dentistalfahad@gmail.com' && auth.token.email_verified === true",
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && (auth.uid === $uid || (auth != null && auth.token.email === 'dentistalfahad@gmail.com' && auth.token.email_verified === true))",
+          ".validate": "!newData.exists() || (newData.hasChildren(['email','at']) && newData.child('email').isString() && newData.child('email').val().length <= 200)"
+        }
+      },
+      "data": {
+        ".read": "auth != null && (root.child('fikkha/members/' + auth.uid).exists() || (auth != null && auth.token.email === 'dentistalfahad@gmail.com' && auth.token.email_verified === true))",
+        ".write": "auth != null && (root.child('fikkha/members/' + auth.uid).exists() || (auth != null && auth.token.email === 'dentistalfahad@gmail.com' && auth.token.email_verified === true))"
+      }
     }
   }
 }
