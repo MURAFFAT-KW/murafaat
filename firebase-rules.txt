@@ -90,7 +90,9 @@
       },
       "data": {
         ".read": "auth != null && (root.child('fikkha/members/' + auth.uid).exists() || (auth != null && auth.token.email === 'dentistalfahad@gmail.com' && auth.token.email_verified === true))",
-        ".write": "auth != null && (root.child('fikkha/members/' + auth.uid).exists() || (auth != null && auth.token.email === 'dentistalfahad@gmail.com' && auth.token.email_verified === true))"
+        "$k": {
+          ".write": "auth != null && ($k === 'contract' ? (auth.token.email === 'dentistalfahad@gmail.com' && auth.token.email_verified === true) : (root.child('fikkha/members/' + auth.uid).exists() || (auth.token.email === 'dentistalfahad@gmail.com' && auth.token.email_verified === true)))"
+        }
       }
     }
   }
