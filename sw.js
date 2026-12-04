@@ -1,6 +1,6 @@
 /* أقنعني — يحفظ نسخة من الصفحات عشان تفتح أسرع. الصفحات والملفات المشتركة (js) تتحدث من النت أول (عشان أي تعديل ترفعه يبين على طول، ونفس النسخة للصفحة وملفاتها)، والصور من النسخة المحفوظة
    تسجيل الدخول وقاعدة البيانات (Firebase) ما تمر من هنا أبد */
-var C = 'aqnieni-2026-12-04a', X = 'aqnieni-ext';
+var C = 'aqnieni-2026-12-04b', X = 'aqnieni-ext';
 var PRE = ['aq-pro.js', 'aq-brand.js', 'aq-theme.js', 'aq-plus.js', 'aq-auth.js', 'mazad-art.js', 'aq-stages.js', 'azyaa-art.js', 'aq-compact.js', 'apple-touch-icon.png', 'icon-192.png'];
 self.addEventListener('install', function (e) { self.skipWaiting(); e.waitUntil(caches.open(C).then(function (c) { return Promise.all(PRE.map(function (u) { return fetch(new Request(u, { cache: 'reload' })).then(function (n) { if (n.ok) return c.put(u, n); }).catch(function () { }); })); })); });
 self.addEventListener('activate', function (e) { e.waitUntil(caches.keys().then(function (k) { return Promise.all(k.filter(function (x) { return x !== C && x !== X; }).map(function (x) { return caches.delete(x); })); }).then(function () { return self.clients.claim(); })); });
